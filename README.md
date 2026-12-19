@@ -37,6 +37,7 @@ Leave it running for as long as you need the Mac awake, and press Ctrl-C when yo
 - Nothing is left behind. Quit it, close the window or kill it, and caffeinate goes too.
 - It fits the window: a bigger cup in big windows, a line-art cup in small ones, just the timer in tiny ones.
 - It works on light and dark terminals. `NO_COLOR=1 coffee` draws it without colour.
+- Ctrl-C clears the screen and leaves a sleepy cup with how long the Mac stayed awake.
 - Ctrl-Z and `fg` hand the terminal back and forth.
 
 ## Requirements

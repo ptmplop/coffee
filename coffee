@@ -7,13 +7,13 @@
 
 set -u
 
-VERSION=1.0.0
+VERSION=1.1.0
 
 case ${1:-} in
   '') ;;
   -h|--help)
     cat <<EOF
-coffee $VERSION — keep your Mac awake, with a happy cup of coffee for company.
+coffee $VERSION: keep your Mac awake, with a happy cup of coffee for company.
 
 usage: coffee
 
@@ -239,14 +239,18 @@ human() {  # seconds → H, e.g. 42s, 12m 05s, 2h 07m
   else printf -v H '%dh %02dm' $(($1 / 3600)) $(($1 % 3600 / 60)); fi
 }
 
-measure() {
+term_size() {  # → rows, cols. Callers ignore Ctrl-Z around it (see measure).
   local size
-  trap '' TSTP                     # a Ctrl-Z now would stop stty and hang us
   size=$(stty size </dev/tty 2>/dev/null)
-  trap 'stop=1' TSTP
   rows=${size% *} cols=${size#* }
   case "$rows$cols" in ''|*[!0-9]*) rows=0 ;; esac
   [ "$rows" -gt 0 ] && [ "$cols" -gt 0 ] || { rows=24 cols=80; }   # unknown size
+}
+
+measure() {
+  trap '' TSTP                     # a Ctrl-Z now would stop stty and hang us
+  term_size
+  trap 'stop=1' TSTP
   zoom=1
   if [ $depth != 0 ] && [ $cols -ge 64 ] && [ $rows -ge 34 ]; then view=pixels zoom=2 h=31
   elif [ $depth != 0 ] && [ $cols -ge 32 ] && [ $rows -ge 18 ]; then view=pixels h=17
@@ -335,10 +339,10 @@ setup_term() {
   wipe=1 onscreen=1
 }
 
-restore_term() {  # retried: in bash 3.2 a signal can interrupt this write and lose it
-  local i
+restore_term() {  # [$1 = more to write after it, safe to send twice]
+  local i          # retried: in bash 3.2 a signal can interrupt this write and lose it
   for i in 1 2 3; do
-    printf '%s' "$E[?2026l$E[0m$E[?7h$E[?25h$E[?1049l" 2>/dev/null && break
+    printf '%s' "$E[?2026l$E[0m$E[?7h$E[?25h$E[?1049l${1:-}" 2>/dev/null && break
   done
   [ -n "$tty_state" ] && stty "$tty_state" 2>/dev/null
   onscreen=0
@@ -358,23 +362,72 @@ ctrl_z() {
   resized=1
 }
 
+# The goodbye: the cup nods off, its steam turned to z's, next to how long the
+# Mac stayed awake. Lines end in newlines, so the prompt comes back below it.
+farewell() {  # → BYE
+  local now when i x z line
+  local -a say art
+  now=$(date +%H:%M)
+  if [ "$now" = "$since" ]; then when="at $since"; else when="$since to $now"; fi
+  say=("${bold}Coffee break over$off" "Awake for $bold$tint$H$off" "$faint$when$off" '' 'Your Mac can sleep again.')
+  term_size
+  BYE=$'\n'
+  if [ $depth != 0 ] && [ $cols -ge 58 ] && [ $rows -ge 13 ]; then
+    render "${cup[@]:0:8}" "$shut" "${cup[@]:9}"      # eyes shut
+    pixel z; z="$E[38;${P}m"
+    for (( i = 0; i < 10; i++ )); do
+      line="  ${OUT[i]}"
+      case $i in
+        0) line+="$E[$((3 + 26))G${z}Z$off" ;;
+        1) line+="$E[$((3 + 24))G${z}z$off" ;;
+        2) line+="$E[$((3 + 22))G$faint${z}z$off" ;;
+      esac
+      [ $i -ge 3 ] && [ -n "${say[i - 3]:-}" ] && line+="$E[33G${say[i - 3]}"
+      BYE+="$line"$'\n'
+    done
+  elif [ $cols -ge 48 ] && [ $rows -ge 11 ]; then
+    art=('             Z' '           z' '         z'
+         '  ╭───────────╮' '  │  ─     ─  ├──╮' '  │     ‿     │  │' '  │           ├──╯' '──┴───────────┴──')
+    for (( i = 0; i < 8; i++ )); do
+      line="  ${art[i]}"
+      [ $i -lt 3 ] && line="  $faint${art[i]}$off"
+      [ $i -ge 3 ] && [ -n "${say[i - 3]:-}" ] && line+="$E[23G${say[i - 3]}"
+      BYE+="$line"$'\n'
+    done
+  else
+    x=; [ $cols -ge 27 ] && x='  '
+    for (( i = 0; i < 5; i++ )); do
+      [ $i = 3 ] && continue
+      BYE+="$x${say[i]}"$'\n'
+    done
+  fi
+  BYE+=$'\n'
+}
+
 cleanup() {
+  local was=$onscreen bye=
   trap '' INT TERM HUP TSTP WINCH TTOU TTIN
-  [ $onscreen = 1 ] && restore_term
+  human $((SECONDS - start))
+  # Leave a clean screen, even where the terminal couldn't put back what was
+  # there before. Not when killed while suspended: that screen is the shell's.
+  if [ $was = 1 ] && [ $quiet = 0 ]; then
+    bye="$E[H$E[2J"
+    [ $failed = 0 ] && { farewell; bye+=$BYE; }
+  fi
+  [ $was = 1 ] && restore_term "$bye"
   kill "$caf_pid" 2>/dev/null
   [ $quiet = 1 ] && return
-  human $((SECONDS - start))
   if [ $failed = 1 ]; then
     echo "coffee: caffeinate stopped after $H, so the Mac can sleep again" >&2
-  else
-    printf '☕ %sCoffee break over%s after %s%s%s. Your Mac can sleep again 😴\n' "$bold" "$off" "$tint" "$H" "$off"
+  elif [ $was = 0 ]; then
+    printf '%sCoffee break over%s after %s%s%s. Your Mac can sleep again.\n' "$bold" "$off" "$tint" "$H" "$off"
   fi
 }
 
 # ── Go ───────────────────────────────────────────────────────────────────────
 tty_state=
 [ -t 0 ] && tty_state=$(stty -g 2>/dev/null)
-quiet=0 failed=0 resized=0 stop=0 onscreen=0 painted=0
+quiet=0 failed=0 resized=0 stop=0 onscreen=0 painted=0 rows=24 cols=80
 full=1 shown_face=-1 shown_T=
 trap cleanup EXIT
 trap 'exit 0' INT TERM

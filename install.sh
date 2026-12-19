@@ -42,17 +42,17 @@ main() {
   chmod 755 "$tmp"
   mv -f "$tmp" "$dir/coffee"
 
-  echo "☕ $version is in $dir"
+  echo "$version is in $dir"
   if ! on_path "$dir"; then
-    echo "   $dir isn't on your PATH yet. Add it, then open a new terminal:"
-    echo "   echo 'export PATH=\"$dir:\$PATH\"' >> ~/.zshrc"
+    echo "  $dir isn't on your PATH yet. Add it, then open a new terminal:"
+    echo "  echo 'export PATH=\"$dir:\$PATH\"' >> ~/.zshrc"
   elif [ "$(command -v coffee)" != "$dir/coffee" ]; then
-    echo "   Another coffee comes first on your PATH: $(command -v coffee)"
+    echo "  Another coffee comes first on your PATH: $(command -v coffee)"
   else
-    echo "   Run it: coffee"
+    echo "  Run it: coffee"
   fi
   if [ "$(uname -s)" != Darwin ]; then
-    echo "   (coffee is for macOS: it needs caffeinate)"
+    echo "  (coffee is for macOS: it needs caffeinate)"
   fi
 }
 
